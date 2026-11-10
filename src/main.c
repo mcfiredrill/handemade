@@ -1,6 +1,8 @@
 #include <SDL.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <sys/mman.h>
 
 #define internal static
 #define local_persist static
@@ -8,12 +10,23 @@
 
 global_variable SDL_Texture *Texture;
 global_variable void *Pixels;
-global_variable int TextureWidth;
+global_variable int BitmapWidth;
+global_variable int BitmapHeight;
+global_variable int BytesPerPixel = 4;
 
+// internal void
+// RenderWeirdGradient(int BlueOffset, int GreenOffset) {
+//   int Width = BitmapWidth;
+//   int Height = BitmapHeight;
+//
+//   int Pitch = Width*BytesPerPixel;
+// }
+//
 internal void
 SDLResizeTexture(SDL_Renderer *Renderer, int Width, int Height) {
   if (Pixels) {
-    free(Pixels);
+    // free(Pixels);
+    munmap(Pixels, Width * Height * 4);
   }
   if (Texture) {
     SDL_DestroyTexture(Texture);
@@ -23,8 +36,14 @@ SDLResizeTexture(SDL_Renderer *Renderer, int Width, int Height) {
       SDL_TEXTUREACCESS_STREAMING,
       Width,
       Height);
-  TextureWidth = Width;
-  Pixels = malloc(Width * Height * 4);
+  BitmapWidth = Width;
+  // Pixels = malloc(Width * Height * 4);
+  Pixels = mmap(0,
+                Width * Height * 4,
+                PROT_READ | PROT_WRITE,
+                MAP_ANONYMOUS | MAP_PRIVATE,
+                -1,
+                0);
 }
 
 internal void
@@ -32,7 +51,7 @@ SDLUpdateWindow(SDL_Window *Window, SDL_Renderer *Renderer) {
   SDL_UpdateTexture(Texture,
       0,
       Pixels,
-      TextureWidth * 4);
+      BitmapWidth * 4);
 
   SDL_RenderCopy(Renderer,
       Texture,
@@ -94,30 +113,25 @@ int main(int argc, char *argv[])
                                           480,
                                           SDL_WINDOW_RESIZABLE);
 
-    if(Window)
-    {
+    if(Window) {
         // Create a "Renderer" for our window.
         SDL_Renderer *Renderer = SDL_CreateRenderer(Window,
                                                     -1,
                                                     0);
         if (Renderer) {
-            for(;;)
-            {
+            for(;;) {
                 SDL_Event Event;
                 SDL_WaitEvent(&Event);
-                if (HandleEvent(&Event))
-                {
+                if (HandleEvent(&Event)) {
                     break;
                 }
+                // RenderWeirdGradient(XOffset, YOffset);
+                // int BitmapMemorySize
             }
-        }
-        else
-        {
+        } else {
             // TODO(casey): Logging
         }
-    }
-    else
-    {
+    } else {
         // TODO(casey): Logging
     }
 
