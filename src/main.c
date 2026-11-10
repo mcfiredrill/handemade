@@ -8,6 +8,16 @@
 #define local_persist static
 #define global_variable static
 
+typedef int8_t int8;
+typedef int16_t int16;
+typedef int32_t int32;
+typedef int64_t int64;
+
+typedef uint8_t uint8;
+typedef uint16_t uint16;
+typedef uint32_t uint32;
+typedef uint64_t uint64;
+
 global_variable SDL_Texture *Texture;
 global_variable void *Pixels;
 global_variable int BitmapWidth;
@@ -26,7 +36,7 @@ internal void
 SDLResizeTexture(SDL_Renderer *Renderer, int Width, int Height) {
   if (Pixels) {
     // free(Pixels);
-    munmap(Pixels, Width * Height * 4);
+    munmap(Pixels, BitmapWidth * BitmapHeight * BytesPerPixel);
   }
   if (Texture) {
     SDL_DestroyTexture(Texture);
@@ -37,9 +47,11 @@ SDLResizeTexture(SDL_Renderer *Renderer, int Width, int Height) {
       Width,
       Height);
   BitmapWidth = Width;
+  BitmapHeight = Height;
   // Pixels = malloc(Width * Height * 4);
+  int BitmapMemorySize = (Width * Height) * BytesPerPixel;
   Pixels = mmap(0,
-                Width * Height * 4,
+                BitmapMemorySize,
                 PROT_READ | PROT_WRITE,
                 MAP_ANONYMOUS | MAP_PRIVATE,
                 -1,
@@ -51,7 +63,7 @@ SDLUpdateWindow(SDL_Window *Window, SDL_Renderer *Renderer) {
   SDL_UpdateTexture(Texture,
       0,
       Pixels,
-      BitmapWidth * 4);
+      BitmapWidth * BytesPerPixel);
 
   SDL_RenderCopy(Renderer,
       Texture,
@@ -119,15 +131,40 @@ int main(int argc, char *argv[])
                                                     -1,
                                                     0);
         if (Renderer) {
-            for(;;) {
-                SDL_Event Event;
-                SDL_WaitEvent(&Event);
-                if (HandleEvent(&Event)) {
-                    break;
-                }
-                // RenderWeirdGradient(XOffset, YOffset);
-                // int BitmapMemorySize
+          bool Running = true;
+          int Width, Height;
+          SDL_GetWindowSize(Window, &Width, &Height);
+          SDLResizeTexture(Renderer, Width, Height);
+
+          while(Running) {
+            SDL_Event Event;
+            while(SDL_PollEvent(&Event)) {
+              if (HandleEvent(&Event)) {
+                Running = false;
+              }
             }
+
+            // RenderWeirdGradient(XOffset, YOffset);
+            int Pitch = BitmapWidth * BytesPerPixel;
+            uint8 *Row = (uint8 *) Pixels;
+            // printf("BitmapHeight: %d\n", BitmapHeight);
+            for (int y = 0; y < BitmapHeight; ++y) {
+              uint8 *Pixel = (uint8 *)Row;
+              for (int x = 0; x < BitmapWidth; ++x) {
+                *Pixel = 255;
+                ++Pixel;
+                *Pixel = 0;
+                ++Pixel;
+                *Pixel = 0;
+                ++Pixel;
+                *Pixel = 0;
+                ++Pixel;
+              }
+              Row += Pitch;
+            }
+            SDLUpdateWindow(Window, Renderer);
+          }
+
         } else {
             // TODO(casey): Logging
         }
