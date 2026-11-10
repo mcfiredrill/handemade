@@ -24,13 +24,25 @@ global_variable int BitmapWidth;
 global_variable int BitmapHeight;
 global_variable int BytesPerPixel = 4;
 
-// internal void
-// RenderWeirdGradient(int BlueOffset, int GreenOffset) {
-//   int Width = BitmapWidth;
-//   int Height = BitmapHeight;
-//
-//   int Pitch = Width*BytesPerPixel;
-// }
+internal void
+RenderWeirdGradient(int x_offset, int y_offset) {
+  int Pitch = BitmapWidth * BytesPerPixel;
+  uint8 *Row = (uint8 *) Pixels;
+  for (int y = 0; y < BitmapHeight; ++y) {
+    uint8 *Pixel = (uint8 *)Row;
+    for (int x = 0; x < BitmapWidth; ++x) {
+      *Pixel = (uint8)x + x_offset;
+      ++Pixel;
+      *Pixel = 0;
+      ++Pixel;
+      *Pixel = (uint8)y + x_offset;
+      ++Pixel;
+      *Pixel = 0;
+      ++Pixel;
+    }
+    Row += Pitch;
+  }
+}
 //
 internal void
 SDLResizeTexture(SDL_Renderer *Renderer, int Width, int Height) {
@@ -136,6 +148,8 @@ int main(int argc, char *argv[])
           SDL_GetWindowSize(Window, &Width, &Height);
           SDLResizeTexture(Renderer, Width, Height);
 
+          int x_offset, y_offset;
+
           while(Running) {
             SDL_Event Event;
             while(SDL_PollEvent(&Event)) {
@@ -145,23 +159,7 @@ int main(int argc, char *argv[])
             }
 
             // RenderWeirdGradient(XOffset, YOffset);
-            int Pitch = BitmapWidth * BytesPerPixel;
-            uint8 *Row = (uint8 *) Pixels;
-            // printf("BitmapHeight: %d\n", BitmapHeight);
-            for (int y = 0; y < BitmapHeight; ++y) {
-              uint8 *Pixel = (uint8 *)Row;
-              for (int x = 0; x < BitmapWidth; ++x) {
-                *Pixel = 255;
-                ++Pixel;
-                *Pixel = 0;
-                ++Pixel;
-                *Pixel = 0;
-                ++Pixel;
-                *Pixel = 0;
-                ++Pixel;
-              }
-              Row += Pitch;
-            }
+            RenderWeirdGradient(x_offset++, y_offset++);
             SDLUpdateWindow(Window, Renderer);
           }
 
