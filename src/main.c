@@ -18,19 +18,35 @@ typedef uint16_t uint16;
 typedef uint32_t uint32;
 typedef uint64_t uint64;
 
-global_variable SDL_Texture *Texture;
-global_variable void *Pixels;
-global_variable int BitmapWidth;
-global_variable int BitmapHeight;
-global_variable int BytesPerPixel = 4;
+typedef struct sdl_window_dimension {
+  int Width;
+  int Height;
+} sdl_window_dimension;
+
+typedef struct sdl_offscreen_buffer {
+  SDL_Texture *Texture;
+  void *Pixels;
+  int Width;
+  int Height;
+  int Pitch;
+} sdl_offscreen_buffer;
+
+global_variable sdl_offscreen_buffer GlobalBackbuffer;
+
+sdl_window_dimension SDLGetWindowDimension(SDL_Window *Window) {
+  sdl_window_dimension Result;
+
+  SDL_GetWindowSize(Window, &Result.Width, &Result.Height);
+
+  return Result;
+}
 
 internal void
-RenderWeirdGradient(int x_offset, int y_offset) {
-  int Pitch = BitmapWidth * BytesPerPixel;
-  uint8 *Row = (uint8 *) Pixels;
-  for (int y = 0; y < BitmapHeight; ++y) {
+RenderWeirdGradient(sdl_offscreen_buffer Buffer, int x_offset, int y_offset) {
+  uint8 *Row = (uint8 *) Buffer.Pixels;
+  for (int y = 0; y < Buffer.Height; ++y) {
     uint8 *Pixel = (uint8 *)Row;
-    for (int x = 0; x < BitmapWidth; ++x) {
+    for (int x = 0; x < Buffer.Width; ++x) {
       *Pixel = (uint8)x + x_offset;
       ++Pixel;
       *Pixel = 0;
@@ -40,29 +56,31 @@ RenderWeirdGradient(int x_offset, int y_offset) {
       *Pixel = 0;
       ++Pixel;
     }
-    Row += Pitch;
+    Row += Buffer.Pitch;
   }
 }
 //
 internal void
-SDLResizeTexture(SDL_Renderer *Renderer, int Width, int Height) {
-  if (Pixels) {
+SDLResizeTexture(sdl_offscreen_buffer *Buffer, SDL_Renderer *Renderer, int Width, int Height) {
+  int BytesPerPixel = 4;
+  if (Buffer->Pixels) {
     // free(Pixels);
-    munmap(Pixels, BitmapWidth * BitmapHeight * BytesPerPixel);
+    munmap(Buffer->Pixels, Buffer->Width * Buffer->Height * BytesPerPixel);
   }
-  if (Texture) {
-    SDL_DestroyTexture(Texture);
+  if (Buffer->Texture) {
+    SDL_DestroyTexture(Buffer->Texture);
   }
-  Texture = SDL_CreateTexture(Renderer,
+  Buffer->Texture = SDL_CreateTexture(Renderer,
       SDL_PIXELFORMAT_ARGB8888,
       SDL_TEXTUREACCESS_STREAMING,
       Width,
       Height);
-  BitmapWidth = Width;
-  BitmapHeight = Height;
+  Buffer->Width = Width;
+  Buffer->Height = Height;
+  Buffer->Pitch = Width * BytesPerPixel;
   // Pixels = malloc(Width * Height * 4);
-  int BitmapMemorySize = (Width * Height) * BytesPerPixel;
-  Pixels = mmap(0,
+  int BitmapMemorySize = (Buffer->Width * Buffer->Height) * BytesPerPixel;
+  Buffer->Pixels = mmap(0,
                 BitmapMemorySize,
                 PROT_READ | PROT_WRITE,
                 MAP_ANONYMOUS | MAP_PRIVATE,
@@ -71,14 +89,14 @@ SDLResizeTexture(SDL_Renderer *Renderer, int Width, int Height) {
 }
 
 internal void
-SDLUpdateWindow(SDL_Window *Window, SDL_Renderer *Renderer) {
-  SDL_UpdateTexture(Texture,
+SDLUpdateWindow(SDL_Window *Window, SDL_Renderer *Renderer, sdl_offscreen_buffer Buffer) {
+  SDL_UpdateTexture(Buffer.Texture,
       0,
-      Pixels,
-      BitmapWidth * BytesPerPixel);
+      Buffer.Pixels,
+      Buffer.Pitch);
 
   SDL_RenderCopy(Renderer,
-      Texture,
+      Buffer.Texture,
       0,
       0);
 
@@ -105,7 +123,7 @@ bool HandleEvent(SDL_Event *Event) {
                     SDL_Window *Window = SDL_GetWindowFromID(Event->window.windowID);
                     SDL_Renderer * Renderer = SDL_GetRenderer(Window);
                     printf("SDL_WINDOWEVENT_RESIZED (%d, %d)\n", Event->window.data1, Event->window.data2);
-                    SDLResizeTexture(Renderer, Event->window.data1, Event->window.data2);
+                    SDLResizeTexture(&GlobalBackbuffer, Renderer, Event->window.data1, Event->window.data2);
                 } break;
 
                 case SDL_WINDOWEVENT_FOCUS_GAINED:
@@ -117,7 +135,7 @@ bool HandleEvent(SDL_Event *Event) {
                 {
                     SDL_Window *Window = SDL_GetWindowFromID(Event->window.windowID);
                     SDL_Renderer *Renderer = SDL_GetRenderer(Window);
-                    SDLUpdateWindow(Window, Renderer);
+                    SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
                 } break;
             }
         } break;
@@ -144,9 +162,8 @@ int main(int argc, char *argv[])
                                                     0);
         if (Renderer) {
           bool Running = true;
-          int Width, Height;
-          SDL_GetWindowSize(Window, &Width, &Height);
-          SDLResizeTexture(Renderer, Width, Height);
+          sdl_window_dimension Dimension = SDLGetWindowDimension(Window);
+          SDLResizeTexture(&GlobalBackbuffer, Renderer, Dimension.Width, Dimension.Height);
 
           int x_offset, y_offset;
 
@@ -159,8 +176,8 @@ int main(int argc, char *argv[])
             }
 
             // RenderWeirdGradient(XOffset, YOffset);
-            RenderWeirdGradient(x_offset++, y_offset++);
-            SDLUpdateWindow(Window, Renderer);
+            RenderWeirdGradient(GlobalBackbuffer, x_offset++, y_offset++);
+            SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
           }
 
         } else {
