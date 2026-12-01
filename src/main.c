@@ -18,6 +18,10 @@ typedef uint16_t uint16;
 typedef uint32_t uint32;
 typedef uint64_t uint64;
 
+#define MAX_CONTROLLERS 4
+
+SDL_GameController *ControllerHandles[MAX_CONTROLLERS];
+
 typedef struct sdl_window_dimension {
   int Width;
   int Height;
@@ -51,7 +55,7 @@ RenderWeirdGradient(sdl_offscreen_buffer Buffer, int x_offset, int y_offset) {
       ++Pixel;
       *Pixel = 0;
       ++Pixel;
-      *Pixel = (uint8)y + x_offset;
+      *Pixel = (uint8)y + y_offset;
       ++Pixel;
       *Pixel = 0;
       ++Pixel;
@@ -144,9 +148,28 @@ bool HandleEvent(SDL_Event *Event) {
     return(ShouldQuit);
 }
 
+internal void SDLOpenGameControllers() {
+  int MaxJoysticks = SDL_NumJoysticks();
+  int ControllerIndex = 0;
+  for(int JoystickIndex = 0; JoystickIndex < MaxJoysticks; JoystickIndex++) {
+    if(!SDL_IsGameController(JoystickIndex)) {
+      printf("not a game controller: %i\n", JoystickIndex);
+      continue;
+    }
+    if(ControllerIndex >= MAX_CONTROLLERS) {
+      break;
+    }
+    ControllerHandles[ControllerIndex] = SDL_GameControllerOpen(JoystickIndex);
+    printf("opened controller: %i\n", JoystickIndex);
+    ControllerIndex++;
+  }
+}
+
 int main(int argc, char *argv[])
 {
-    SDL_Init(SDL_INIT_VIDEO);
+    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
+    // init our controllers
+    SDLOpenGameControllers();
     // Create our window.
     SDL_Window *Window = SDL_CreateWindow("hands made",
                                           SDL_WINDOWPOS_UNDEFINED,
@@ -174,9 +197,38 @@ int main(int argc, char *argv[])
                 Running = false;
               }
             }
+            // poll controllers
+            for(int ControllerIndex = 0; ControllerIndex < MAX_CONTROLLERS; ControllerIndex++) {
+              if(ControllerHandles[ControllerIndex] != 0 && SDL_GameControllerGetAttached(ControllerHandles[ControllerIndex])) {
+                bool Up = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_UP);
+                bool Down = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+                bool Left = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+                bool Right = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+
+                bool Start = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_START);
+                bool Back = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_BACK);
+                bool LeftShoulder = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                bool RightShoulder = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+
+                bool AButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_A);
+                bool BButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_B);
+                bool XButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_X);
+                bool YButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_Y);
+
+                int16 StickX = SDL_GameControllerGetAxis(ControllerHandles[ControllerIndex], SDL_CONTROLLER_AXIS_LEFTX);
+                int16 StickY = SDL_GameControllerGetAxis(ControllerHandles[ControllerIndex], SDL_CONTROLLER_AXIS_LEFTY);
+
+                if (AButton) {
+                  printf("AButton pressed\n");
+                  y_offset += 2;
+                }
+              } else {
+                // this controller is not plugged in
+              }
+            }
 
             // RenderWeirdGradient(XOffset, YOffset);
-            RenderWeirdGradient(GlobalBackbuffer, x_offset++, y_offset++);
+            RenderWeirdGradient(GlobalBackbuffer, x_offset++, y_offset);
             SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
           }
 
