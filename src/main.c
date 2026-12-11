@@ -85,11 +85,11 @@ SDLResizeTexture(sdl_offscreen_buffer *Buffer, SDL_Renderer *Renderer, int Width
   // Pixels = malloc(Width * Height * 4);
   int BitmapMemorySize = (Buffer->Width * Buffer->Height) * BytesPerPixel;
   Buffer->Pixels = mmap(0,
-                BitmapMemorySize,
-                PROT_READ | PROT_WRITE,
-                MAP_ANONYMOUS | MAP_PRIVATE,
-                -1,
-                0);
+      BitmapMemorySize,
+      PROT_READ | PROT_WRITE,
+      MAP_ANONYMOUS | MAP_PRIVATE,
+      -1,
+      0);
 }
 
 internal void
@@ -108,44 +108,44 @@ SDLUpdateWindow(SDL_Window *Window, SDL_Renderer *Renderer, sdl_offscreen_buffer
 }
 
 bool HandleEvent(SDL_Event *Event) {
-    bool ShouldQuit = false;
+  bool ShouldQuit = false;
 
-    switch(Event->type)
-    {
-        case SDL_QUIT:
-        {
-            printf("SDL_QUIT\n");
-            ShouldQuit = true;
-        } break;
+  switch(Event->type)
+  {
+    case SDL_QUIT:
+      {
+        printf("SDL_QUIT\n");
+        ShouldQuit = true;
+      } break;
 
-        case SDL_WINDOWEVENT:
+    case SDL_WINDOWEVENT:
+      {
+        switch(Event->window.event)
         {
-            switch(Event->window.event)
+          case SDL_WINDOWEVENT_RESIZED:
             {
-                case SDL_WINDOWEVENT_RESIZED:
-                {
-                    SDL_Window *Window = SDL_GetWindowFromID(Event->window.windowID);
-                    SDL_Renderer * Renderer = SDL_GetRenderer(Window);
-                    printf("SDL_WINDOWEVENT_RESIZED (%d, %d)\n", Event->window.data1, Event->window.data2);
-                    SDLResizeTexture(&GlobalBackbuffer, Renderer, Event->window.data1, Event->window.data2);
-                } break;
+              SDL_Window *Window = SDL_GetWindowFromID(Event->window.windowID);
+              SDL_Renderer * Renderer = SDL_GetRenderer(Window);
+              printf("SDL_WINDOWEVENT_RESIZED (%d, %d)\n", Event->window.data1, Event->window.data2);
+              SDLResizeTexture(&GlobalBackbuffer, Renderer, Event->window.data1, Event->window.data2);
+            } break;
 
-                case SDL_WINDOWEVENT_FOCUS_GAINED:
-                {
-                    printf("SDL_WINDOWEVENT_FOCUS_GAINED\n");
-                } break;
+          case SDL_WINDOWEVENT_FOCUS_GAINED:
+            {
+              printf("SDL_WINDOWEVENT_FOCUS_GAINED\n");
+            } break;
 
-                case SDL_WINDOWEVENT_EXPOSED:
-                {
-                    SDL_Window *Window = SDL_GetWindowFromID(Event->window.windowID);
-                    SDL_Renderer *Renderer = SDL_GetRenderer(Window);
-                    SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
-                } break;
-            }
-        } break;
-    }
+          case SDL_WINDOWEVENT_EXPOSED:
+            {
+              SDL_Window *Window = SDL_GetWindowFromID(Event->window.windowID);
+              SDL_Renderer *Renderer = SDL_GetRenderer(Window);
+              SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
+            } break;
+        }
+      } break;
+  }
 
-    return(ShouldQuit);
+  return(ShouldQuit);
 }
 
 internal void SDLOpenGameControllers() {
@@ -165,80 +165,137 @@ internal void SDLOpenGameControllers() {
   }
 }
 
-int main(int argc, char *argv[])
-{
-    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
-    // init our controllers
-    SDLOpenGameControllers();
-    // Create our window.
-    SDL_Window *Window = SDL_CreateWindow("hands made",
-                                          SDL_WINDOWPOS_UNDEFINED,
-                                          SDL_WINDOWPOS_UNDEFINED,
-                                          640,
-                                          480,
-                                          SDL_WINDOW_RESIZABLE);
+internal void SDLAudioCallback(void *UserData, Uint8 *AudioData, int Length) {
+  // Clear our audio buffer to silence.
+  memset(AudioData, 0, Length);
+}
 
-    if(Window) {
-        // Create a "Renderer" for our window.
-        SDL_Renderer *Renderer = SDL_CreateRenderer(Window,
-                                                    -1,
-                                                    0);
-        if (Renderer) {
-          bool Running = true;
-          sdl_window_dimension Dimension = SDLGetWindowDimension(Window);
-          SDLResizeTexture(&GlobalBackbuffer, Renderer, Dimension.Width, Dimension.Height);
+internal void SDLInitAudio(int32 SamplesPerSecond, int32 BufferSize) {
+  SDL_AudioSpec AudioSettings = {0};
 
-          int x_offset, y_offset;
+  AudioSettings.freq = SamplesPerSecond;
+  AudioSettings.format = AUDIO_S16LSB;
+  AudioSettings.channels = 2;
+  AudioSettings.samples = BufferSize;
+  // AudioSettings.callback = &SDLAudioCallback;
 
-          while(Running) {
-            SDL_Event Event;
-            while(SDL_PollEvent(&Event)) {
-              if (HandleEvent(&Event)) {
-                Running = false;
-              }
-            }
-            // poll controllers
-            for(int ControllerIndex = 0; ControllerIndex < MAX_CONTROLLERS; ControllerIndex++) {
-              if(ControllerHandles[ControllerIndex] != 0 && SDL_GameControllerGetAttached(ControllerHandles[ControllerIndex])) {
-                bool Up = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_UP);
-                bool Down = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_DOWN);
-                bool Left = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_LEFT);
-                bool Right = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+  SDL_OpenAudio(&AudioSettings, 0);
 
-                bool Start = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_START);
-                bool Back = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_BACK);
-                bool LeftShoulder = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
-                bool RightShoulder = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+  printf("Initialised an Audio device at frequency %d Hz, %d Channels\n",
+      AudioSettings.freq, AudioSettings.channels);
 
-                bool AButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_A);
-                bool BButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_B);
-                bool XButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_X);
-                bool YButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_Y);
+  if(AudioSettings.format != AUDIO_S16LSB) {
+    printf("Oops! We didn't get AUDIO_S16LSB as our sample format!\n");
+    SDL_CloseAudio();
+  }
 
-                int16 StickX = SDL_GameControllerGetAxis(ControllerHandles[ControllerIndex], SDL_CONTROLLER_AXIS_LEFTX);
-                int16 StickY = SDL_GameControllerGetAxis(ControllerHandles[ControllerIndex], SDL_CONTROLLER_AXIS_LEFTY);
+  SDL_PauseAudio(0);
+}
 
-                if (AButton) {
-                  printf("AButton pressed\n");
-                  y_offset += 2;
-                }
-              } else {
-                // this controller is not plugged in
-              }
-            }
+int main(int argc, char *argv[]) {
+  SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO);
+  // init our controllers
+  SDLOpenGameControllers();
 
-            // RenderWeirdGradient(XOffset, YOffset);
-            RenderWeirdGradient(GlobalBackbuffer, x_offset++, y_offset);
-            SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
+  // Create our window.
+  SDL_Window *Window = SDL_CreateWindow("hands made",
+      SDL_WINDOWPOS_UNDEFINED,
+      SDL_WINDOWPOS_UNDEFINED,
+      640,
+      480,
+      SDL_WINDOW_RESIZABLE);
+
+  if(Window) {
+    // Create a "Renderer" for our window.
+    SDL_Renderer *Renderer = SDL_CreateRenderer(Window,
+        -1,
+        0);
+    if (Renderer) {
+      bool Running = true;
+      sdl_window_dimension Dimension = SDLGetWindowDimension(Window);
+      SDLResizeTexture(&GlobalBackbuffer, Renderer, Dimension.Width, Dimension.Height);
+
+      int x_offset, y_offset;
+
+      // NOTE: Sound test
+      int SamplesPerSecond = 48000;
+      int ToneHz = 256;
+      int16 ToneVolume = 3000;
+      uint32 RunningSampleIndex = 0;
+      int SquareWavePeriod = SamplesPerSecond / ToneHz;
+      int HalfSquareWavePeriod = SquareWavePeriod / 2;
+      int BytesPerSample = sizeof(int16) * 2;
+
+      // open audio device
+      SDLInitAudio(48000, SamplesPerSecond * BytesPerSample / 60);
+      bool SoundIsPlaying = false;
+
+      while(Running) {
+        SDL_Event Event;
+        while(SDL_PollEvent(&Event)) {
+          if (HandleEvent(&Event)) {
+            Running = false;
           }
-
-        } else {
-            // TODO(casey): Logging
         }
-    } else {
-        // TODO(casey): Logging
-    }
+        // poll controllers
+        for(int ControllerIndex = 0; ControllerIndex < MAX_CONTROLLERS; ControllerIndex++) {
+          if(ControllerHandles[ControllerIndex] != 0 && SDL_GameControllerGetAttached(ControllerHandles[ControllerIndex])) {
+            bool Up = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_UP);
+            bool Down = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            bool Left = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+            bool Right = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
 
-    SDL_Quit();
-    return(0);
+            bool Start = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_START);
+            bool Back = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_BACK);
+            bool LeftShoulder = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            bool RightShoulder = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+
+            bool AButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_A);
+            bool BButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_B);
+            bool XButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_X);
+            bool YButton = SDL_GameControllerGetButton(ControllerHandles[ControllerIndex], SDL_CONTROLLER_BUTTON_Y);
+
+            int16 StickX = SDL_GameControllerGetAxis(ControllerHandles[ControllerIndex], SDL_CONTROLLER_AXIS_LEFTX);
+            int16 StickY = SDL_GameControllerGetAxis(ControllerHandles[ControllerIndex], SDL_CONTROLLER_AXIS_LEFTY);
+
+            if (AButton) {
+              printf("AButton pressed\n");
+              y_offset += 2;
+            }
+          } else {
+            // this controller is not plugged in
+          }
+        }
+
+        // RenderWeirdGradient(XOffset, YOffset);
+        RenderWeirdGradient(GlobalBackbuffer, x_offset++, y_offset);
+
+        // sound output test
+        int TargetQueueBytes = SamplesPerSecond * BytesPerSample;
+        int BytesToWrite = TargetQueueBytes - SDL_GetQueuedAudioSize(1);
+        if(BytesToWrite) {
+          void *SoundBuffer = malloc(BytesToWrite);
+          int16 *SampleOut = (int16 *)SoundBuffer;
+          int SampleCount = BytesToWrite / BytesPerSample;
+          for(int SampleIndex = 0; SampleIndex < SampleCount; ++SampleIndex) {
+            int16 SampleValue = ((RunningSampleIndex++ / HalfSquareWavePeriod) % 2) ? ToneVolume : - ToneVolume;
+            *SampleOut++ = SampleValue;
+            *SampleOut++ = SampleValue;
+          }
+          SDL_QueueAudio(1, SoundBuffer, BytesToWrite);
+          free(SoundBuffer);
+        }
+
+        SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
+      }
+
+    } else {
+      // TODO(casey): Logging
+    }
+  } else {
+    // TODO(casey): Logging
+  }
+
+  SDL_Quit();
+  return(0);
 }
