@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/mman.h>
+#include <math.h>
+
+#define Pi32 3.14159265358979f
 
 #define internal static
 #define local_persist static
@@ -17,6 +20,9 @@ typedef uint8_t uint8;
 typedef uint16_t uint16;
 typedef uint32_t uint32;
 typedef uint64_t uint64;
+
+typedef float real32;
+typedef double real64;
 
 #define MAX_CONTROLLERS 4
 
@@ -43,6 +49,36 @@ sdl_window_dimension SDLGetWindowDimension(SDL_Window *Window) {
   SDL_GetWindowSize(Window, &Result.Width, &Result.Height);
 
   return Result;
+}
+
+typedef struct sdl_sound_output {
+  int SamplesPerSecond;
+  int ToneHz;
+  int16 ToneVolume;
+  uint32 RunningSampleIndex;
+  int WavePeriod;
+  int BytesPerSample;
+  int SecondaryBufferSize;
+  int LatencySampleCount;
+} sdl_sound_output;
+
+internal void
+SDLFillSoundBuffer(sdl_sound_output *SoundOutput, int ByteToLock, int BytesToWrite) {
+  int SampleCount = BytesToWrite / SoundOutput->BytesPerSample;
+  void *SoundBuffer = malloc(BytesToWrite);
+  int16 *SampleOut = (int16 *)SoundBuffer;
+  for(int SampleIndex = 0; SampleIndex < SampleCount; ++SampleIndex) {
+    real32 t = 2.0f*Pi32*SoundOutput->RunningSampleIndex / (real32)SoundOutput->WavePeriod;
+    real32 SineValue = sinf(t);
+    int16 SampleValue = (int16)(SineValue * SoundOutput->ToneVolume);
+    //int16 SampleValue = ((RunningSampleIndex++ / HalfSquareWavePeriod) % 2) ? ToneVolume : - ToneVolume;
+    *SampleOut++ = SampleValue;
+    *SampleOut++ = SampleValue;
+
+    ++SoundOutput->RunningSampleIndex;
+  }
+  SDL_QueueAudio(1, SoundBuffer, BytesToWrite);
+  free(SoundBuffer);
 }
 
 internal void
@@ -217,18 +253,21 @@ int main(int argc, char *argv[]) {
 
       int x_offset, y_offset;
 
-      // NOTE: Sound test
-      int SamplesPerSecond = 48000;
-      int ToneHz = 256;
-      int16 ToneVolume = 3000;
-      uint32 RunningSampleIndex = 0;
-      int SquareWavePeriod = SamplesPerSecond / ToneHz;
-      int HalfSquareWavePeriod = SquareWavePeriod / 2;
-      int BytesPerSample = sizeof(int16) * 2;
+      sdl_sound_output SoundOutput = {};
+      SoundOutput.SamplesPerSecond = 48000;
+      SoundOutput.ToneHz = 256;
+      SoundOutput.ToneVolume = 3000;
+      //SoundOutput.RunningSampleIndex = 0;
+      SoundOutput.WavePeriod = SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
+      //int HalfSquareWavePeriod = WavePeriod / 2;
+      SoundOutput.BytesPerSample = sizeof(int16) * 2;
+      SoundOutput.LatencySampleCount = SoundOutput.SamplesPerSecond / 15;
 
       // open audio device
-      SDLInitAudio(48000, SamplesPerSecond * BytesPerSample / 60);
-      bool SoundIsPlaying = false;
+      SDLInitAudio(SoundOutput.SamplesPerSecond, SoundOutput.SamplesPerSecond * SoundOutput.BytesPerSample / 60);
+      SDLFillSoundBuffer(&SoundOutput, 0, SoundOutput.LatencySampleCount*SoundOutput.BytesPerSample);
+      SDL_PauseAudio(0);
+      //bool SoundIsPlaying = false;
 
       while(Running) {
         SDL_Event Event;
@@ -258,10 +297,11 @@ int main(int argc, char *argv[]) {
             int16 StickX = SDL_GameControllerGetAxis(ControllerHandles[ControllerIndex], SDL_CONTROLLER_AXIS_LEFTX);
             int16 StickY = SDL_GameControllerGetAxis(ControllerHandles[ControllerIndex], SDL_CONTROLLER_AXIS_LEFTY);
 
-            if (AButton) {
-              printf("AButton pressed\n");
-              y_offset += 2;
-            }
+            x_offset += StickX / 4096;
+            y_offset += StickY / 4096;
+
+            SoundOutput.ToneHz = 512 + (int)(256.0f*((real32)StickY / 30000.0f));
+            SoundOutput.WavePeriod = SoundOutput.SamplesPerSecond/SoundOutput.ToneHz;
           } else {
             // this controller is not plugged in
           }
@@ -271,20 +311,9 @@ int main(int argc, char *argv[]) {
         RenderWeirdGradient(GlobalBackbuffer, x_offset++, y_offset);
 
         // sound output test
-        int TargetQueueBytes = SamplesPerSecond * BytesPerSample;
+        int TargetQueueBytes = SoundOutput.LatencySampleCount * SoundOutput.BytesPerSample;
         int BytesToWrite = TargetQueueBytes - SDL_GetQueuedAudioSize(1);
-        if(BytesToWrite) {
-          void *SoundBuffer = malloc(BytesToWrite);
-          int16 *SampleOut = (int16 *)SoundBuffer;
-          int SampleCount = BytesToWrite / BytesPerSample;
-          for(int SampleIndex = 0; SampleIndex < SampleCount; ++SampleIndex) {
-            int16 SampleValue = ((RunningSampleIndex++ / HalfSquareWavePeriod) % 2) ? ToneVolume : - ToneVolume;
-            *SampleOut++ = SampleValue;
-            *SampleOut++ = SampleValue;
-          }
-          SDL_QueueAudio(1, SoundBuffer, BytesToWrite);
-          free(SoundBuffer);
-        }
+        SDLFillSoundBuffer(&SoundOutput, 0, BytesToWrite);
 
         SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
       }
