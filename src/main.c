@@ -60,6 +60,7 @@ typedef struct sdl_sound_output {
   int BytesPerSample;
   int SecondaryBufferSize;
   int LatencySampleCount;
+  real32 tSine;
 } sdl_sound_output;
 
 internal void
@@ -68,13 +69,13 @@ SDLFillSoundBuffer(sdl_sound_output *SoundOutput, int ByteToLock, int BytesToWri
   void *SoundBuffer = malloc(BytesToWrite);
   int16 *SampleOut = (int16 *)SoundBuffer;
   for(int SampleIndex = 0; SampleIndex < SampleCount; ++SampleIndex) {
-    real32 t = 2.0f*Pi32*SoundOutput->RunningSampleIndex / (real32)SoundOutput->WavePeriod;
-    real32 SineValue = sinf(t);
+    real32 SineValue = sinf(SoundOutput->tSine);
     int16 SampleValue = (int16)(SineValue * SoundOutput->ToneVolume);
     //int16 SampleValue = ((RunningSampleIndex++ / HalfSquareWavePeriod) % 2) ? ToneVolume : - ToneVolume;
     *SampleOut++ = SampleValue;
     *SampleOut++ = SampleValue;
 
+    SoundOutput->tSine += 2.0f*Pi32*1.0f / (real32)SoundOutput->WavePeriod;
     ++SoundOutput->RunningSampleIndex;
   }
   SDL_QueueAudio(1, SoundBuffer, BytesToWrite);
