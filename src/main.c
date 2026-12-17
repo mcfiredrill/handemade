@@ -3,6 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/mman.h>
+#include <x86intrin.h>
+
 #include <math.h>
 
 #define Pi32 3.14159265358979f
@@ -231,6 +233,8 @@ internal void SDLInitAudio(int32 SamplesPerSecond, int32 BufferSize) {
 
 int main(int argc, char *argv[]) {
   SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO);
+  uint64 PerfCountFrequency = SDL_GetPerformanceFrequency();
+
   // init our controllers
   SDLOpenGameControllers();
 
@@ -258,9 +262,7 @@ int main(int argc, char *argv[]) {
       SoundOutput.SamplesPerSecond = 48000;
       SoundOutput.ToneHz = 256;
       SoundOutput.ToneVolume = 3000;
-      //SoundOutput.RunningSampleIndex = 0;
       SoundOutput.WavePeriod = SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
-      //int HalfSquareWavePeriod = WavePeriod / 2;
       SoundOutput.BytesPerSample = sizeof(int16) * 2;
       SoundOutput.LatencySampleCount = SoundOutput.SamplesPerSecond / 15;
 
@@ -268,8 +270,9 @@ int main(int argc, char *argv[]) {
       SDLInitAudio(SoundOutput.SamplesPerSecond, SoundOutput.SamplesPerSecond * SoundOutput.BytesPerSample / 60);
       SDLFillSoundBuffer(&SoundOutput, 0, SoundOutput.LatencySampleCount*SoundOutput.BytesPerSample);
       SDL_PauseAudio(0);
-      //bool SoundIsPlaying = false;
 
+      uint64 LastCounter = SDL_GetPerformanceCounter();
+      uint64 LastCycleCount = _rdtsc();
       while(Running) {
         SDL_Event Event;
         while(SDL_PollEvent(&Event)) {
@@ -317,6 +320,16 @@ int main(int argc, char *argv[]) {
         SDLFillSoundBuffer(&SoundOutput, 0, BytesToWrite);
 
         SDLUpdateWindow(Window, Renderer, GlobalBackbuffer);
+        uint64 EndCycleCount = _rdtsc();
+        uint64 EndCounter = SDL_GetPerformanceCounter();
+        uint64 CounterElapsed = EndCounter - LastCounter;
+        uint64 CyclesElapsed = EndCycleCount - LastCycleCount;
+
+        real64 MSPerFrame = (((1000.0f * (real64)CounterElapsed) / (real64)PerfCountFrequency));
+        real64 FPS = (real64)PerfCountFrequency / (real64)CounterElapsed;
+        real64 MCPF = ((real64)CyclesElapsed / (1000.0f * 1000.0f));
+
+        printf("%0.2f ms/f %.02f/s, %.02f/mc/f\n", MSPerFrame, FPS, MCPF);
       }
 
     } else {
